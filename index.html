@@ -183,13 +183,13 @@
     <div class="modal-box">
       <h3 style="margin-top:0;">🔔 ntfy Alert Settings</h3>
       <p style="font-size:12px;color:var(--muted);margin-top:-6px;">
-        Enter your ntfy.sh topic name and select the diagnoses that trigger urgent mobile alerts:
+        Enter your private ntfy.sh topic name and select the diagnoses that trigger urgent mobile alerts:
       </p>
 
       <div class="field">
         <label>Your ntfy.sh Topic Name:</label>
         <div style="display:flex;gap:6px;">
-          <input type="text" id="cfgTopic" placeholder="e.g. pat_ngh or dr_ali_er">
+          <input type="text" id="cfgTopic" placeholder="e.g. dr_ahmed_er" autocomplete="off">
           <button class="btn btn-outline" onclick="loadExistingTopic()">Load</button>
         </div>
       </div>
@@ -229,8 +229,13 @@
     let currentFilter = 'all';
     let cachedPatients = [];
 
+    // Clear legacy auto-seeded default if it was never explicitly saved
+    if (localStorage.getItem('ngh_doc_topic') === 'pat_ngh' && !localStorage.getItem('ngh_doc_explicit_save')) {
+      localStorage.removeItem('ngh_doc_topic');
+    }
+
     let prefs = {
-      topic: localStorage.getItem('ngh_doc_topic') || 'pat_ngh',
+      topic: localStorage.getItem('ngh_doc_topic') || '',
       selectedDiags: JSON.parse(localStorage.getItem('ngh_doc_selected') || JSON.stringify(BASE_DIAGNOSES)),
       allDiags: JSON.parse(localStorage.getItem('ngh_doc_all') || JSON.stringify(BASE_DIAGNOSES))
     };
@@ -252,6 +257,12 @@
 
     function sanitizeKey(str) {
       return String(str || '').replace(/[.#$\[\]\/]/g, '_').trim();
+    }
+
+    function getStatusLabel() {
+      return prefs.topic
+        ? `Live Connected • Topic: ${prefs.topic}`
+        : 'Live Connected • No alert topic set';
     }
 
     function setFilter(mode) {
@@ -301,7 +312,7 @@
 
     async function loadExistingTopic() {
       const topic = document.getElementById('cfgTopic').value.trim();
-      if (!topic) return alert('Please enter a topic name first');
+      if (!topic) return alert('Please enter your topic name first');
       try {
         const res = await fetch(`${FB_BASE}/subscriptions/${encodeURIComponent(sanitizeKey(topic))}.json`);
         const data = await res.json();
@@ -326,6 +337,7 @@
 
       prefs.topic = topic;
       localStorage.setItem('ngh_doc_topic', prefs.topic);
+      localStorage.setItem('ngh_doc_explicit_save', '1');
       localStorage.setItem('ngh_doc_selected', JSON.stringify(prefs.selectedDiags));
       localStorage.setItem('ngh_doc_all', JSON.stringify(prefs.allDiags));
 
@@ -341,6 +353,7 @@
             updatedAt: new Date().toISOString()
           })
         });
+        document.getElementById('connStatus').textContent = getStatusLabel();
         closeSettings();
         renderPatients();
         alert(`Saved! Urgent alerts will be sent to topic: ${topic}`);
@@ -436,8 +449,7 @@
             pollFallback();
             return;
           }
-          document.getElementById('connStatus').textContent =
-            `Live Connected • Topic: ${prefs.topic}`;
+          document.getElementById('connStatus').textContent = getStatusLabel();
           renderPatients();
         } catch (err) {}
       });
@@ -459,8 +471,7 @@
         const res = await fetch(`${FB_BASE}/patients.json`);
         const obj = await res.json();
         cachedPatients = obj ? Object.values(obj).filter(Boolean) : [];
-        document.getElementById('connStatus').textContent =
-          `Live Connected • Topic: ${prefs.topic}`;
+        document.getElementById('connStatus').textContent = getStatusLabel();
         renderPatients();
       } catch (e) {}
     }
